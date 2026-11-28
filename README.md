@@ -1,4 +1,4 @@
-# OpenCode Go Usage KDE widget
+# limits-at-glance
 
 A KDE Plasma 6 panel widget showing OpenCode Go usage for the rolling 5-hour,
 weekly, and monthly windows:
