@@ -97,24 +97,32 @@ def request_usage(key: str, org: str) -> tuple[dict | None, str]:
         return None, f"OpenCode Go usage request failed ({error})"
 
 
+def format_reset(value, date_format: str) -> str:
+    if isinstance(value, str) and value:
+        try:
+            text = value[:-1] + "+00:00" if value.endswith("Z") else value
+            moment = datetime.fromisoformat(text)
+        except ValueError:
+            return ""
+        return moment.astimezone().strftime(date_format)
+    if isinstance(value, (int, float)):
+        seconds = value / 1000 if value > 100_000_000_000 else value
+        try:
+            return datetime.fromtimestamp(seconds).strftime(date_format)
+        except (OverflowError, OSError, ValueError):
+            return ""
+    return ""
+
+
 def parse_meter(value, date_format: str) -> dict | None:
     if not isinstance(value, dict):
         return None
     percent = value.get("percent")
     if not isinstance(percent, (int, float)):
         return None
-    used = max(0, min(100, round(percent)))
-    reset = "--.--" if date_format == "%d.%m" else "--:--"
-    resets_at = value.get("resetsAt")
-    if isinstance(resets_at, (int, float)):
-        seconds = resets_at / 1000 if resets_at > 100_000_000_000 else resets_at
-        try:
-            reset = datetime.fromtimestamp(seconds).strftime(date_format)
-        except (OverflowError, OSError, ValueError):
-            pass
     return {
-        "used": used,
-        "reset": reset,
+        "used": max(0, min(100, round(percent))),
+        "reset": format_reset(value.get("resetsAt"), date_format),
         "limited": value.get("status") == "rate-limited",
     }
 
@@ -125,18 +133,18 @@ def snapshot(payload: dict) -> tuple[str, str] | None:
         return None
 
     label_parts: list[str] = []
-    detail_parts = ["OpenCode Go usage (percent of limit used)"]
+    detail_parts: list[str] = []
     for key, name, date_format in WINDOWS:
         meter = parse_meter(usage.get(key), date_format)
         if meter is None:
             label_parts.append("—")
-            detail_parts.append(f"{name}: no data")
             continue
         value = "LIMIT" if meter["limited"] else f"{meter['used']}%"
         label_parts.append(value)
-        detail_parts.append(
-            f"{name}: {meter['used']}% used · resets {meter['reset']}"
-        )
+        line = f"{name}: {value}"
+        if meter["reset"]:
+            line += f" (resets {meter['reset']})"
+        detail_parts.append(line)
     return ", ".join(label_parts), "\n".join(detail_parts)
 
 
@@ -190,20 +198,20 @@ def main(argv: list[str]) -> int:
     key, org = credentials()
     if not key:
         emit(
-            "OpenCode Go usage unavailable",
+            "Usage unavailable",
             "No OpenCode Go API key. Run: python3 usage.py --set-key",
         )
         return 0
 
     payload, error = request_usage(key, org)
     if error:
-        emit("OpenCode Go usage unavailable", error)
+        emit("Usage unavailable", error)
         return 0
 
     result = snapshot(payload)
     if result is None:
         emit(
-            "OpenCode Go usage unavailable",
+            "Usage unavailable",
             "OpenCode Go returned no usage data",
         )
         return 0

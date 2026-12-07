@@ -7,7 +7,7 @@ import org.kde.plasma.components as PlasmaComponents
 PlasmoidItem {
     id: root
 
-    property string usageText: "Loading OpenCode Go usage…"
+    property string usageText: "Loading…"
     property string usageDetail: ""
     property string usageError: ""
     readonly property string helperPath: decodeURIComponent(
@@ -24,25 +24,25 @@ PlasmoidItem {
         connectedSources: []
 
         function refreshUsage() {
-            connectSource("/usr/bin/python3 " + JSON.stringify(root.helperPath) + " --json")
+            connectSource("/usr/bin/python3 " + JSON.stringify(root.helperPath))
         }
 
         onNewData: function(sourceName, data) {
             disconnectSource(sourceName)
             const output = data["stdout"] || ""
             if (!output) {
-                root.usageText = "OpenCode Go usage unavailable"
+                root.usageText = "Usage unavailable"
                 root.usageDetail = ""
                 root.usageError = data["stderr"] || "Usage helper returned no output"
                 return
             }
             try {
                 const result = JSON.parse(output.trim())
-                root.usageText = result.label || "OpenCode Go usage unavailable"
+                root.usageText = result.label || "Usage unavailable"
                 root.usageDetail = result.tooltip || ""
                 root.usageError = result.error || ""
             } catch (error) {
-                root.usageText = "OpenCode Go usage unavailable"
+                root.usageText = "Usage unavailable"
                 root.usageDetail = ""
                 root.usageError = "Could not read usage response"
             }
@@ -64,7 +64,6 @@ PlasmoidItem {
             id: label
             anchors.centerIn: parent
             text: root.usageText
-            font.family: "monospace"
             font.pixelSize: theme.smallestFont.pixelSize
         }
     }
@@ -73,7 +72,6 @@ PlasmoidItem {
         text: root.usageError.length > 0
             ? root.usageError
             : (root.usageDetail.length > 0 ? root.usageDetail : root.usageText)
-        font.family: "monospace"
         padding: 12
         wrapMode: Text.Wrap
     }
